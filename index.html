@@ -1,0 +1,2147 @@
+<!doctype html>
+<html lang="ko">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>4절 링크 궤적 합성 초안</title>
+  <script type="importmap">
+    {
+      "imports": {
+        "three": "https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js",
+        "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/"
+      }
+    }
+  </script>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@320;330;340;400;450;480;540;700&family=JetBrains+Mono:wght@400;500&display=swap" />
+  <style>
+    :root {
+      /* 모노크롬 코어 */
+      --ink: #0a0a0a;
+      --ink-soft: #1f1f1f;
+      --canvas: #ffffff;
+      --canvas-soft: #fafafa;
+      --surface-soft: #f5f5f5;
+      --hairline: #e6e6e6;
+      --hairline-soft: #efefef;
+
+      /* 파스텔 블록 */
+      --block-lime: #e6f5b0;
+      --block-cream: #fdf6e3;
+      --block-mint: #d6f1ea;
+      --block-lilac: #e9d8ff;
+      --block-pink: #fce7f3;
+      --block-coral: #fed7c5;
+      --block-navy: #1e1b4b;
+
+      /* 의미색 (메커니즘 시각화용 — 기능 유지) */
+      --linkage-teal: #0f8b8d;
+      --linkage-orange: #c73a0a;
+      --linkage-green: #15803d;
+      --linkage-blue: #2563eb;
+      --linkage-red: #bd2b35;
+    }
+
+    * {
+      box-sizing: border-box;
+    }
+
+    body {
+      margin: 0;
+      min-height: 100vh;
+      overflow: hidden;
+      background: var(--canvas);
+      color: var(--ink);
+      font-family: "Inter", "Noto Sans KR", -apple-system, system-ui, sans-serif;
+      font-weight: 340;
+      font-feature-settings: "kern" 1;
+      -webkit-font-smoothing: antialiased;
+      -moz-osx-font-smoothing: grayscale;
+    }
+
+    button,
+    input,
+    select {
+      font: inherit;
+    }
+
+    .app {
+      min-height: 100vh;
+      display: grid;
+      grid-template-columns: 320px minmax(520px, 1fr) 380px;
+    }
+
+    .side {
+      min-width: 0;
+      height: 100vh;
+      overflow: auto;
+      background: var(--canvas);
+      display: flex;
+      flex-direction: column;
+    }
+
+    .controls {
+      border-right: 1px solid var(--hairline);
+    }
+
+    .results {
+      border-left: 1px solid var(--hairline);
+    }
+
+    .panel {
+      padding: 24px;
+      border-bottom: 1px solid var(--hairline);
+    }
+
+    .panel:last-child {
+      border-bottom: none;
+    }
+
+    .panel h2 {
+      margin: 0 0 16px;
+      font-family: "JetBrains Mono", "Noto Sans KR", monospace;
+      font-size: 11px;
+      font-weight: 500;
+      letter-spacing: 0.06em;
+      text-transform: uppercase;
+      color: var(--ink);
+    }
+
+    /* 파스텔 색상 블록 패널 */
+    .panel.block-cream { background: var(--block-cream); border-bottom-color: transparent; }
+    .panel.block-mint  { background: var(--block-mint);  border-bottom-color: transparent; }
+    .panel.block-lilac { background: var(--block-lilac); border-bottom-color: transparent; }
+    .panel.block-lime  { background: var(--block-lime);  border-bottom-color: transparent; }
+
+    .field {
+      display: grid;
+      gap: 6px;
+      margin-bottom: 16px;
+    }
+
+    .field label {
+      color: var(--ink);
+      font-size: 12px;
+      font-weight: 480;
+    }
+
+    .field input,
+    .field select {
+      width: 100%;
+      min-height: 40px;
+      padding: 9px 12px;
+      border: 1px solid var(--hairline);
+      border-radius: 8px;
+      background: var(--canvas);
+      color: var(--ink);
+      font-weight: 340;
+    }
+
+    .field input:focus,
+    .field select:focus {
+      outline: 2px solid var(--ink);
+      outline-offset: -1px;
+      border-color: var(--ink);
+    }
+
+    .help,
+    .status {
+      margin: 0;
+      color: var(--ink);
+      font-size: 12px;
+      font-weight: 330;
+      line-height: 1.5;
+      opacity: 0.7;
+    }
+
+    /* 도구 정보 (크레딧) */
+    .credit {
+      margin-top: auto;
+      background: var(--block-cream);
+      border-bottom: none;
+    }
+
+    .credit-list {
+      margin: 0 0 12px;
+      display: grid;
+      gap: 8px;
+      font-size: 12px;
+    }
+
+    .credit-list > div {
+      display: grid;
+      grid-template-columns: 44px 1fr;
+      gap: 10px;
+      align-items: baseline;
+    }
+
+    .credit-list dt {
+      font-family: "JetBrains Mono", monospace;
+      color: var(--ink);
+      font-size: 10px;
+      font-weight: 400;
+      letter-spacing: 0.06em;
+      text-transform: uppercase;
+      opacity: 0.6;
+    }
+
+    .credit-list dd {
+      margin: 0;
+      color: var(--ink);
+      font-weight: 340;
+    }
+
+    .credit-list a {
+      color: var(--ink);
+      text-decoration: none;
+      border-bottom: 1px solid var(--ink);
+      font-weight: 450;
+    }
+
+    .credit-license {
+      margin: 0;
+      font-size: 11px;
+      color: var(--ink);
+      opacity: 0.6;
+      line-height: 1.55;
+      font-weight: 330;
+    }
+
+    .range-row {
+      display: grid;
+      grid-template-columns: 1fr 68px;
+      align-items: center;
+      gap: 10px;
+    }
+
+    .range-row strong {
+      font-weight: 540;
+      font-size: 14px;
+    }
+
+    input[type="range"] {
+      accent-color: var(--ink);
+    }
+
+    .tool-buttons {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 8px;
+    }
+
+    .tool-button {
+      min-height: 60px;
+      display: grid;
+      place-items: center;
+      gap: 4px;
+      padding: 8px 6px;
+      border: 1px solid var(--hairline);
+      border-radius: 12px;
+      background: var(--canvas);
+      color: var(--ink);
+      cursor: pointer;
+      font-size: 13px;
+      font-weight: 450;
+      transition: background 120ms, color 120ms, border-color 120ms;
+    }
+
+    .tool-button:hover {
+      border-color: var(--ink);
+    }
+
+    .tool-button.active {
+      border-color: var(--ink);
+      background: var(--ink);
+      color: var(--canvas);
+    }
+
+    .tool-icon {
+      display: block;
+      font-size: 20px;
+      line-height: 1;
+    }
+
+    .stage {
+      min-width: 0;
+      height: 100vh;
+      display: grid;
+      grid-template-rows: auto 1fr;
+      background: var(--surface-soft);
+    }
+
+    .topbar {
+      min-width: 0;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 16px;
+      padding: 20px 24px;
+      border-bottom: 1px solid var(--hairline);
+      background: var(--canvas);
+    }
+
+    .title {
+      min-width: 0;
+    }
+
+    .title h1 {
+      margin: 0 0 6px;
+      font-size: 28px;
+      font-weight: 540;
+      line-height: 1.05;
+      letter-spacing: -0.04em;
+      white-space: nowrap;
+      color: var(--ink);
+    }
+
+    .title p {
+      margin: 0;
+      color: var(--ink);
+      opacity: 0.7;
+      font-size: 13px;
+      font-weight: 330;
+      line-height: 1.45;
+    }
+
+    .toolbar {
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: flex-end;
+      gap: 8px;
+    }
+
+    /* 모든 CTA = pill */
+    .button {
+      min-height: 40px;
+      padding: 9px 18px;
+      border: 1px solid var(--hairline);
+      border-radius: 9999px;
+      background: var(--canvas);
+      color: var(--ink);
+      cursor: pointer;
+      font-weight: 480;
+      font-size: 14px;
+      letter-spacing: -0.005em;
+      transition: background 120ms, color 120ms, border-color 120ms;
+    }
+
+    .button:hover {
+      border-color: var(--ink);
+    }
+
+    .button.primary {
+      border-color: var(--ink);
+      background: var(--ink);
+      color: var(--canvas);
+    }
+
+    .button.primary:hover {
+      background: var(--ink-soft);
+      border-color: var(--ink-soft);
+    }
+
+    .button.warn {
+      border-color: var(--hairline);
+      background: var(--canvas);
+      color: var(--ink);
+    }
+
+    .button.warn:hover {
+      border-color: var(--ink);
+      background: var(--surface-soft);
+    }
+
+    .button[aria-pressed="true"] {
+      background: var(--ink);
+      color: var(--canvas);
+      border-color: var(--ink);
+    }
+
+    .canvas-area {
+      min-width: 0;
+      min-height: 0;
+      display: grid;
+      place-items: center;
+      padding: 24px;
+      overflow: hidden;
+    }
+
+    .board {
+      width: min(calc(100vw - 760px), calc(100vh - 128px));
+      height: min(calc(100vw - 760px), calc(100vh - 128px));
+      min-width: 460px;
+      min-height: 460px;
+      max-width: 100%;
+      max-height: 100%;
+      border: 1px solid var(--hairline);
+      border-radius: 16px;
+      background: var(--canvas);
+      overflow: hidden;
+    }
+
+    canvas {
+      display: block;
+      width: 100%;
+      height: 100%;
+      touch-action: none;
+      cursor: crosshair;
+    }
+
+    .hint {
+      position: fixed;
+      left: 344px;
+      bottom: 24px;
+      max-width: 560px;
+      padding: 10px 16px;
+      border: 1px solid var(--hairline);
+      border-radius: 9999px;
+      background: rgba(255, 255, 255, 0.95);
+      color: var(--ink);
+      font-size: 12px;
+      font-weight: 340;
+      line-height: 1.45;
+      pointer-events: none;
+      backdrop-filter: blur(4px);
+    }
+
+    .metric-grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 8px;
+      margin-bottom: 12px;
+    }
+
+    .metric {
+      padding: 14px;
+      border: 1px solid var(--hairline);
+      border-radius: 12px;
+      background: var(--canvas);
+    }
+
+    .metric strong {
+      display: block;
+      margin-bottom: 4px;
+      font-size: 22px;
+      font-weight: 540;
+      letter-spacing: -0.02em;
+    }
+
+    .metric span {
+      font-family: "JetBrains Mono", monospace;
+      color: var(--ink);
+      opacity: 0.6;
+      font-size: 10px;
+      font-weight: 400;
+      letter-spacing: 0.06em;
+      text-transform: uppercase;
+    }
+
+    .candidate-list {
+      display: grid;
+      gap: 10px;
+    }
+
+    .candidate {
+      width: 100%;
+      padding: 14px;
+      border: 1px solid var(--hairline);
+      border-radius: 12px;
+      background: var(--canvas);
+      text-align: left;
+      cursor: pointer;
+      transition: border-color 120ms, background 120ms;
+    }
+
+    .candidate:hover {
+      border-color: var(--ink);
+    }
+
+    .candidate.active {
+      border-color: var(--ink);
+      background: var(--ink);
+      color: var(--canvas);
+    }
+
+    .candidate.active small,
+    .candidate.active .badge {
+      color: var(--canvas);
+    }
+
+    .candidate-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      margin-bottom: 8px;
+      font-weight: 540;
+      font-size: 14px;
+    }
+
+    .candidate small {
+      display: block;
+      color: var(--ink);
+      opacity: 0.7;
+      line-height: 1.5;
+      font-size: 12px;
+      font-weight: 330;
+    }
+
+    .candidate.active small { opacity: 0.85; }
+
+    .badge {
+      font-family: "JetBrains Mono", monospace;
+      min-height: 22px;
+      padding: 3px 8px;
+      border-radius: 9999px;
+      background: var(--canvas);
+      color: var(--ink);
+      border: 1px solid var(--hairline);
+      font-size: 10px;
+      font-weight: 400;
+      letter-spacing: 0.04em;
+      white-space: nowrap;
+    }
+
+    .candidate.active .badge {
+      background: transparent;
+      border-color: rgba(255, 255, 255, 0.4);
+      color: var(--canvas);
+    }
+
+    .report {
+      min-height: 132px;
+      padding: 16px;
+      border: 1px solid var(--hairline);
+      border-radius: 12px;
+      background: var(--canvas);
+      font-size: 13px;
+      font-weight: 340;
+      line-height: 1.55;
+      white-space: pre-wrap;
+    }
+
+    /* 컬러 블록 안의 카드들은 캔버스(흰색) 카드로 띄움 */
+    .panel.block-cream .report,
+    .panel.block-cream .candidate,
+    .panel.block-mint .candidate,
+    .panel.block-lilac .report {
+      background: rgba(255, 255, 255, 0.7);
+      border-color: rgba(0, 0, 0, 0.08);
+    }
+
+    .export-row {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      margin-top: 12px;
+    }
+
+    .slot-select {
+      min-height: 40px;
+      padding: 9px 14px;
+      border: 1px solid var(--hairline);
+      border-radius: 9999px;
+      background: var(--canvas);
+      color: var(--ink);
+      font-weight: 450;
+      font-size: 13px;
+    }
+
+    .saved-actions {
+      display: flex;
+      gap: 8px;
+      margin-top: 10px;
+    }
+
+    .icon-button {
+      min-width: 36px;
+      min-height: 36px;
+      display: inline-grid;
+      place-items: center;
+      border: 1px solid var(--hairline);
+      border-radius: 9999px;
+      background: var(--canvas);
+      color: var(--ink);
+      cursor: pointer;
+      font-size: 16px;
+      line-height: 1;
+    }
+
+    .icon-button:hover {
+      border-color: var(--ink);
+    }
+
+    @media (max-width: 1120px) {
+      body {
+        overflow: auto;
+      }
+
+      .app {
+        grid-template-columns: 1fr;
+      }
+
+      .side,
+      .stage {
+        height: auto;
+      }
+
+      .stage {
+        min-height: 620px;
+      }
+
+      .board {
+        width: min(calc(100vw - 48px), 620px);
+        height: min(calc(100vw - 48px), 620px);
+        min-width: 320px;
+        min-height: 320px;
+      }
+
+      .hint {
+        position: static;
+        margin: 0 24px 24px;
+        max-width: none;
+      }
+
+      .title h1 {
+        font-size: 22px;
+        white-space: normal;
+      }
+    }
+  </style>
+</head>
+<body>
+  <main class="app">
+    <aside class="side controls" aria-label="수업 조건">
+      <section class="panel">
+        <h2>수업 조건</h2>
+        <div class="field">
+          <label>작업 도구</label>
+          <div class="tool-buttons" role="group" aria-label="작업 도구 선택">
+            <button class="tool-button" type="button" data-tool="pan" aria-pressed="false">
+              <span class="tool-icon">↔</span>
+              이동
+            </button>
+            <button class="tool-button active" type="button" data-tool="draw" aria-pressed="true">
+              <span class="tool-icon">⌁</span>
+              그리기
+            </button>
+            <button class="tool-button" type="button" data-tool="erase" aria-pressed="false">
+              <span class="tool-icon">□</span>
+              지우개
+            </button>
+          </div>
+          <p class="help">도구 버튼을 눌러 화면 이동, 목표 궤적 그리기, 일부 지우기를 전환합니다.</p>
+        </div>
+        <div class="field">
+          <label for="actuator">제공 부품</label>
+          <select id="actuator">
+            <option value="dc">노란색 DC 기어모터</option>
+            <option value="servo">서보모터</option>
+          </select>
+        </div>
+        <div class="field">
+          <label for="motionRange">입력 운동</label>
+          <select id="motionRange">
+            <option value="360">360도 연속 회전</option>
+            <option value="180">0-180도 왕복 회전</option>
+          </select>
+        </div>
+        <div class="field">
+          <label for="scale">도면 변환: 격자 1칸의 실제 길이</label>
+          <div class="range-row">
+            <input id="scale" type="range" min="5" max="20" value="10" />
+            <strong><span id="scaleValue">10</span>mm</strong>
+          </div>
+          <p class="help">계산된 링크 길이를 실제 제작 치수로 바꿉니다.</p>
+        </div>
+        <div class="field">
+          <label for="rpm">구동 속도</label>
+          <div class="range-row">
+            <input id="rpm" type="range" min="5" max="120" step="5" value="30" />
+            <strong><span id="rpmValue">30</span>RPM</strong>
+          </div>
+          <p class="help">애니메이션 속도입니다. 서보모터 왕복운동은 선택한 각도 범위 안에서만 움직입니다.</p>
+        </div>
+      </section>
+      <section class="panel credit">
+        <h2>도구 정보</h2>
+        <dl class="credit-list">
+          <div><dt>제작</dt><dd>반곡고등학교 기술 교사</dd></div>
+          <div><dt>버전</dt><dd>v0.13 · 2026.05</dd></div>
+          <div><dt>문의</dt><dd><a href="mailto:rhddka225@bangok.hs.kr">rhddka225@bangok.hs.kr</a></dd></div>
+        </dl>
+        <p class="credit-license">수업용으로 자유롭게 사용할 수 있습니다. 재배포 시 출처를 표기해 주세요.</p>
+      </section>
+    </aside>
+
+    <section class="stage" aria-label="설계 캔버스">
+      <header class="topbar">
+        <div class="title">
+          <h1>4절 링크 궤적 합성 초안</h1>
+          <p>원하는 궤적을 그리고, 그 움직임을 근사하는 4절 링크 후보를 찾습니다.</p>
+        </div>
+        <div class="toolbar">
+          <button class="button" id="demoBtn" type="button">예시 궤적</button>
+          <button class="button primary" id="solveBtn" type="button">4절 링크 찾기</button>
+          <button class="button" id="playBtn" type="button">일시정지</button>
+          <button class="button" id="viewModeBtn" type="button" title="평면도(2D)/적층(3D) 보기 전환" aria-pressed="false">3D 적층 보기</button>
+          <button class="button" id="downloadGifBtn" type="button">GIF 저장</button>
+          <button class="button warn" id="clearBtn" type="button">초기화</button>
+        </div>
+      </header>
+      <div class="canvas-area">
+        <div class="board">
+          <canvas id="canvas" aria-label="4절 링크 시뮬레이션 화면"></canvas>
+        </div>
+      </div>
+      <div class="hint" id="hint">궤적을 그리거나 예시 궤적을 누른 뒤 4절 링크 찾기를 실행하세요.</div>
+    </section>
+
+    <aside class="side results" aria-label="결과와 기록">
+      <section class="panel">
+        <h2>선택 후보</h2>
+        <div class="metric-grid">
+          <div class="metric">
+            <strong id="scoreMetric">-</strong>
+            <span>평균 오차</span>
+          </div>
+          <div class="metric">
+            <strong id="sizeMetric">-</strong>
+            <span>최대 크기</span>
+          </div>
+        </div>
+        <p class="status" id="status">아직 후보가 없습니다.</p>
+      </section>
+      <section class="panel">
+        <h2>후보 목록</h2>
+        <div class="candidate-list" id="candidateList"></div>
+        <div class="export-row">
+          <select id="saveSlot" class="slot-select" aria-label="보관 슬롯 선택">
+            <option value="0">보관 1에 저장</option>
+            <option value="1">보관 2에 저장</option>
+            <option value="2">보관 3에 저장</option>
+          </select>
+          <button class="button" id="saveCandidateBtn" type="button">선택 슬롯에 보관</button>
+        </div>
+      </section>
+      <section class="panel">
+        <h2>보관한 후보</h2>
+        <div class="candidate-list" id="savedList"></div>
+        <p class="status">최대 3개까지 남겨두고 비교할 수 있습니다.</p>
+      </section>
+      <section class="panel block-cream">
+        <h2>제작 도면</h2>
+        <div id="drawingPanel" class="report">후보를 선택하면 부재별 길이와 간단 도면이 표시됩니다.</div>
+      </section>
+      <section class="panel">
+        <h2>포트폴리오 기록</h2>
+        <div class="report" id="report">궤적을 그리고 후보를 생성하면 설계 기록 초안이 여기에 표시됩니다.</div>
+        <div class="export-row">
+          <button class="button" id="copyReportBtn" type="button">기록 복사</button>
+        </div>
+      </section>
+    </aside>
+  </main>
+
+  <script type="module">
+    import * as THREE from "three";
+    import { OrbitControls } from "three/addons/controls/OrbitControls.js";
+
+    const canvas = document.querySelector("#canvas");
+    const toolButtons = Array.from(document.querySelectorAll("[data-tool]"));
+    const actuator = document.querySelector("#actuator");
+    const motionRange = document.querySelector("#motionRange");
+    const scale = document.querySelector("#scale");
+    const scaleValue = document.querySelector("#scaleValue");
+    const rpm = document.querySelector("#rpm");
+    const rpmValue = document.querySelector("#rpmValue");
+    const demoBtn = document.querySelector("#demoBtn");
+    const solveBtn = document.querySelector("#solveBtn");
+    const playBtn = document.querySelector("#playBtn");
+    const viewModeBtn = document.querySelector("#viewModeBtn");
+    const downloadGifBtn = document.querySelector("#downloadGifBtn");
+    const clearBtn = document.querySelector("#clearBtn");
+    const candidateList = document.querySelector("#candidateList");
+    const savedList = document.querySelector("#savedList");
+    const saveCandidateBtn = document.querySelector("#saveCandidateBtn");
+    const saveSlot = document.querySelector("#saveSlot");
+    const copyReportBtn = document.querySelector("#copyReportBtn");
+    const scoreMetric = document.querySelector("#scoreMetric");
+    const sizeMetric = document.querySelector("#sizeMetric");
+    const statusText = document.querySelector("#status");
+    const report = document.querySelector("#report");
+    const drawingPanel = document.querySelector("#drawingPanel");
+    const hint = document.querySelector("#hint");
+
+    const TAU = Math.PI * 2;
+    const GRID = 28;
+    const DEFAULT_ATTEMPTS = 2600;
+
+    // 3D 적층 구조: 0=지지대(ground), 1=크랭크/로커, 2=커플러(P 포함)
+    const LAYER = { ground: 0, crank: 1, rocker: 1, coupler: 2 };
+    const LAYER_HEIGHT = 7;
+    const BAR_THICKNESS = 4;
+    const BAR_WIDTH = 10;
+    const PIN_RADIUS = 2.4;
+    const DESIGN_PLANE_Y = LAYER.coupler * LAYER_HEIGHT; // 그리기/추적 평면
+
+    const COLORS = {
+      ground: 0x4b5563,
+      crank: 0x0f8b8d,
+      rocker: 0x15803d,
+      coupler: 0xc73a0a,
+      jointDark: 0x111827,
+      jointBlue: 0x2563eb,
+      target: 0xbd2b35,
+      trace: 0x2563eb,
+      gridMajor: 0xcfd8e0,
+      gridMinor: 0xe5ebf1
+    };
+
+    const state = {
+      width: 640,
+      height: 640,
+      target: [],
+      candidates: [],
+      saved: [],
+      selected: null,
+      drawing: false,
+      tool: "draw",
+      playing: true,
+      time: 0,
+      lastNow: 0,
+      designCenter: { x: 0, y: 0 }, // 카메라 타겟의 디자인 평면 좌표
+      viewMode: "2d" // "2d" | "3d"
+    };
+
+    // ----- Three.js 씬 -----
+    const scene = new THREE.Scene();
+    scene.background = new THREE.Color(0xf8fafc);
+
+    const camera = new THREE.PerspectiveCamera(40, 1, 1, 6000);
+    camera.position.set(0, 540, 0.001); // 기본 2D 위에서 내려다보기
+
+    const renderer = new THREE.WebGLRenderer({
+      canvas,
+      antialias: true,
+      preserveDrawingBuffer: true
+    });
+    renderer.setPixelRatio(Math.min(2, window.devicePixelRatio || 1));
+
+    scene.add(new THREE.AmbientLight(0xffffff, 0.65));
+    const sun = new THREE.DirectionalLight(0xffffff, 0.7);
+    sun.position.set(200, 600, 300);
+    scene.add(sun);
+    const fill = new THREE.DirectionalLight(0xffffff, 0.3);
+    fill.position.set(-300, 300, -200);
+    scene.add(fill);
+
+    const controls = new OrbitControls(camera, canvas);
+    controls.target.set(0, 0, 0);
+    controls.enableDamping = true;
+    controls.dampingFactor = 0.12;
+    controls.minDistance = 120;
+    controls.maxDistance = 2000;
+    controls.maxPolarAngle = Math.PI * 0.495; // 지면 아래로 안 내려가게
+    controls.mouseButtons = {
+      LEFT: null, // 좌클릭은 도구가 사용
+      MIDDLE: THREE.MOUSE.PAN,
+      RIGHT: THREE.MOUSE.ROTATE
+    };
+    controls.touches = { ONE: THREE.TOUCH.PAN, TWO: THREE.TOUCH.DOLLY_ROTATE };
+
+    // 바닥 그리드 (큰 격자 + 작은 격자)
+    const gridMinor = new THREE.GridHelper(2800, 100, COLORS.gridMinor, COLORS.gridMinor);
+    gridMinor.position.y = -0.1;
+    scene.add(gridMinor);
+    const gridMajor = new THREE.GridHelper(2800, 20, COLORS.gridMajor, COLORS.gridMajor);
+    gridMajor.position.y = -0.05;
+    scene.add(gridMajor);
+
+    // 지지대 베이스 플레이트
+    const baseGeometry = new THREE.BoxGeometry(400, BAR_THICKNESS, 400);
+    const baseMaterial = new THREE.MeshLambertMaterial({ color: 0xd6dde6, transparent: true, opacity: 0.55 });
+    const basePlate = new THREE.Mesh(baseGeometry, baseMaterial);
+    basePlate.position.y = LAYER.ground * LAYER_HEIGHT - BAR_THICKNESS / 2;
+    basePlate.visible = false; // 후보 생성 시 표시
+    scene.add(basePlate);
+
+    // 메커니즘 그룹 (후보 선택 시 보임)
+    const mechanismGroup = new THREE.Group();
+    mechanismGroup.visible = false;
+    scene.add(mechanismGroup);
+
+    function makeBarMesh(color) {
+      const geom = new THREE.BoxGeometry(1, BAR_THICKNESS, BAR_WIDTH);
+      const mat = new THREE.MeshLambertMaterial({ color });
+      return new THREE.Mesh(geom, mat);
+    }
+    function makePinMesh(height, color = 0x6b7280) {
+      const geom = new THREE.CylinderGeometry(PIN_RADIUS, PIN_RADIUS, height, 16);
+      const mat = new THREE.MeshLambertMaterial({ color });
+      return new THREE.Mesh(geom, mat);
+    }
+    function makeJointMesh(color, radius = 4.5) {
+      const geom = new THREE.SphereGeometry(radius, 16, 12);
+      const mat = new THREE.MeshLambertMaterial({ color });
+      return new THREE.Mesh(geom, mat);
+    }
+
+    const mechParts = {
+      groundBar: makeBarMesh(COLORS.ground),
+      crankBar: makeBarMesh(COLORS.crank),
+      rockerBar: makeBarMesh(COLORS.rocker),
+      couplerBar: makeBarMesh(COLORS.coupler),
+      pinA: makePinMesh(LAYER.crank * LAYER_HEIGHT + BAR_THICKNESS),
+      pinD: makePinMesh(LAYER.rocker * LAYER_HEIGHT + BAR_THICKNESS),
+      pinB: makePinMesh((LAYER.coupler - LAYER.crank) * LAYER_HEIGHT + BAR_THICKNESS),
+      pinC: makePinMesh((LAYER.coupler - LAYER.rocker) * LAYER_HEIGHT + BAR_THICKNESS),
+      jointA: makeJointMesh(COLORS.jointDark, 5),
+      jointD: makeJointMesh(COLORS.jointDark, 5),
+      jointB: makeJointMesh(COLORS.crank, 4.2),
+      jointC: makeJointMesh(COLORS.rocker, 4.2),
+      jointP: makeJointMesh(COLORS.jointBlue, 5.2)
+    };
+    Object.values(mechParts).forEach((m) => mechanismGroup.add(m));
+
+    // 텍스트 라벨 (A, D, C, P)
+    function makeLabel(text) {
+      const c = document.createElement("canvas");
+      c.width = 64;
+      c.height = 64;
+      const cx = c.getContext("2d");
+      cx.fillStyle = "rgba(255,255,255,0.85)";
+      cx.beginPath();
+      cx.arc(32, 32, 24, 0, Math.PI * 2);
+      cx.fill();
+      cx.fillStyle = "#111827";
+      cx.font = "bold 32px Arial, sans-serif";
+      cx.textAlign = "center";
+      cx.textBaseline = "middle";
+      cx.fillText(text, 32, 34);
+      const texture = new THREE.CanvasTexture(c);
+      const material = new THREE.SpriteMaterial({ map: texture, depthTest: false });
+      const sprite = new THREE.Sprite(material);
+      sprite.scale.set(16, 16, 1);
+      return sprite;
+    }
+    const labels = { A: makeLabel("A"), D: makeLabel("D"), C: makeLabel("C"), P: makeLabel("P") };
+    Object.values(labels).forEach((l) => {
+      l.renderOrder = 10;
+      mechanismGroup.add(l);
+    });
+
+    // 궤적 라인 (목표 + 실제)
+    const targetGeom = new THREE.BufferGeometry();
+    const targetMat = new THREE.LineBasicMaterial({ color: COLORS.target, linewidth: 2 });
+    const targetLine = new THREE.Line(targetGeom, targetMat);
+    targetLine.frustumCulled = false;
+    scene.add(targetLine);
+
+    const traceGeom = new THREE.BufferGeometry();
+    const traceMat = new THREE.LineDashedMaterial({ color: COLORS.trace, dashSize: 8, gapSize: 6, transparent: true, opacity: 0.75 });
+    const traceLine = new THREE.Line(traceGeom, traceMat);
+    traceLine.frustumCulled = false;
+    scene.add(traceLine);
+
+    // 그리기 평면 (raycast 대상, 보이지 않음)
+    const drawPlane = new THREE.Plane(new THREE.Vector3(0, 1, 0), -DESIGN_PLANE_Y);
+    const raycaster = new THREE.Raycaster();
+    const pointer = new THREE.Vector2();
+
+    function setPointerFromEvent(event) {
+      const rect = canvas.getBoundingClientRect();
+      pointer.x = ((event.clientX - rect.left) / rect.width) * 2 - 1;
+      pointer.y = -((event.clientY - rect.top) / rect.height) * 2 + 1;
+    }
+
+    function worldPointFromEvent(event) {
+      setPointerFromEvent(event);
+      raycaster.setFromCamera(pointer, camera);
+      const hit = new THREE.Vector3();
+      const ok = raycaster.ray.intersectPlane(drawPlane, hit);
+      if (!ok) return null;
+      return { x: hit.x, y: hit.z };
+    }
+
+    function toThreeVec(p, y = DESIGN_PLANE_Y) {
+      return new THREE.Vector3(p.x, y, p.y);
+    }
+
+    function setLinePoints(line, points2D, y) {
+      const arr = new Float32Array(points2D.length * 3);
+      for (let i = 0; i < points2D.length; i += 1) {
+        arr[i * 3] = points2D[i].x;
+        arr[i * 3 + 1] = y;
+        arr[i * 3 + 2] = points2D[i].y;
+      }
+      line.geometry.setAttribute("position", new THREE.BufferAttribute(arr, 3));
+      line.geometry.computeBoundingSphere();
+      if (line.computeLineDistances) line.computeLineDistances();
+    }
+
+    // 막대 mesh를 a→b 위치/회전/길이로 배치 (y는 층 높이 중심)
+    function placeBar(mesh, a, b, y) {
+      const dx = b.x - a.x;
+      const dz = b.y - a.y;
+      const len = Math.max(0.001, Math.hypot(dx, dz));
+      mesh.scale.set(len, 1, 1);
+      mesh.position.set((a.x + b.x) / 2, y, (a.y + b.y) / 2);
+      mesh.rotation.set(0, -Math.atan2(dz, dx), 0);
+    }
+    function placePin(mesh, p, yCenter) {
+      mesh.position.set(p.x, yCenter, p.y);
+    }
+    function placeJoint(mesh, p, y) {
+      mesh.position.set(p.x, y, p.y);
+    }
+
+    window.addEventListener("error", (event) => {
+      statusText.textContent = `오류: ${event.message}`;
+    });
+
+    function clamp(value, min, max) {
+      return Math.max(min, Math.min(max, value));
+    }
+
+    function rand(min, max) {
+      return min + Math.random() * (max - min);
+    }
+
+    function isPoint(point) {
+      return point && Number.isFinite(point.x) && Number.isFinite(point.y);
+    }
+
+    function dist(a, b) {
+      if (!isPoint(a) || !isPoint(b)) return Infinity;
+      return Math.hypot(a.x - b.x, a.y - b.y);
+    }
+
+    function lerp(a, b, t) {
+      return a + (b - a) * t;
+    }
+
+    function pointToSegmentDistance(point, a, b) {
+      if (!isPoint(point) || !isPoint(a) || !isPoint(b)) return Infinity;
+      const vx = b.x - a.x;
+      const vy = b.y - a.y;
+      const lengthSq = vx * vx + vy * vy;
+      if (lengthSq < 0.0001) return dist(point, a);
+      const t = clamp(((point.x - a.x) * vx + (point.y - a.y) * vy) / lengthSq, 0, 1);
+      return Math.hypot(point.x - (a.x + vx * t), point.y - (a.y + vy * t));
+    }
+
+    function polylineLength(points) {
+      let total = 0;
+      for (let i = 1; i < points.length; i += 1) {
+        const length = dist(points[i - 1], points[i]);
+        if (Number.isFinite(length)) total += length;
+      }
+      return total;
+    }
+
+    function resamplePolyline(points, count) {
+      points = points.filter(isPoint);
+      if (points.length < 2) return points.slice();
+      const total = polylineLength(points);
+      if (total < 1) return points.slice();
+      const out = [];
+      let seg = 1;
+      let walked = 0;
+
+      for (let i = 0; i < count; i += 1) {
+        const target = (total * i) / Math.max(1, count - 1);
+        while (seg < points.length - 1 && walked + dist(points[seg - 1], points[seg]) < target) {
+          walked += dist(points[seg - 1], points[seg]);
+          seg += 1;
+        }
+        const a = points[seg - 1];
+        const b = points[seg];
+        if (!isPoint(a) || !isPoint(b)) continue;
+        const len = Math.max(0.0001, dist(a, b));
+        const t = clamp((target - walked) / len, 0, 1);
+        out.push({ x: lerp(a.x, b.x, t), y: lerp(a.y, b.y, t) });
+      }
+      return out;
+    }
+
+    function centroid(points) {
+      points = points.filter(isPoint);
+      if (!points.length) return { x: 0, y: 0 };
+      const sum = points.reduce((acc, p) => ({ x: acc.x + p.x, y: acc.y + p.y }), { x: 0, y: 0 });
+      return { x: sum.x / points.length, y: sum.y / points.length };
+    }
+
+    function rmsRadius(points, center) {
+      points = points.filter(isPoint);
+      if (!points.length || !isPoint(center)) return 1;
+      const mean = points.reduce((sum, p) => sum + (p.x - center.x) ** 2 + (p.y - center.y) ** 2, 0) / points.length;
+      return Math.sqrt(Math.max(mean, 0.0001));
+    }
+
+    function boundingBox(points) {
+      points = points.filter(isPoint);
+      if (!points.length) {
+        return { minX: 0, minY: 0, maxX: 1, maxY: 1 };
+      }
+      return points.reduce((box, p) => ({
+        minX: Math.min(box.minX, p.x),
+        minY: Math.min(box.minY, p.y),
+        maxX: Math.max(box.maxX, p.x),
+        maxY: Math.max(box.maxY, p.y)
+      }), { minX: Infinity, minY: Infinity, maxX: -Infinity, maxY: -Infinity });
+    }
+
+    function circleIntersection(a, ra, d, rd, branch) {
+      const dx = d.x - a.x;
+      const dy = d.y - a.y;
+      const length = Math.hypot(dx, dy);
+      if (length < 0.0001) return null;
+      if (length > ra + rd || length < Math.abs(ra - rd)) return null;
+      const along = (ra * ra - rd * rd + length * length) / (2 * length);
+      const hSq = ra * ra - along * along;
+      if (hSq < -0.00001) return null;
+      const h = Math.sqrt(Math.max(0, hSq));
+      const ux = dx / length;
+      const uy = dy / length;
+      const px = a.x + along * ux;
+      const py = a.y + along * uy;
+      const sign = branch >= 0 ? 1 : -1;
+      return { x: px + sign * -uy * h, y: py + sign * ux * h };
+    }
+
+    function currentInputSpan() {
+      return (Number(motionRange.value) * Math.PI) / 180;
+    }
+
+    function solvePose(linkage, theta) {
+      const b = {
+        x: linkage.a.x + linkage.r1 * Math.cos(theta),
+        y: linkage.a.y + linkage.r1 * Math.sin(theta)
+      };
+      const c = circleIntersection(b, linkage.r2, linkage.d, linkage.r3, linkage.branch);
+      if (!c) return null;
+
+      const vx = c.x - b.x;
+      const vy = c.y - b.y;
+      const p = {
+        x: b.x + linkage.extension * vx,
+        y: b.y + linkage.extension * vy
+      };
+      return { a: linkage.a, b, c, d: linkage.d, p };
+    }
+
+    function traceLinkage(linkage, steps) {
+      const poses = [];
+      const points = [];
+      for (let i = 0; i < steps; i += 1) {
+        const t = steps === 1 ? 0 : i / (steps - 1);
+        const pose = solvePose(linkage, linkage.start + linkage.span * t);
+        if (!pose) return null;
+        poses.push(pose);
+        points.push(pose.p);
+      }
+      return { poses, points };
+    }
+
+    function fitSimilarity(source, target) {
+      source = source.filter(isPoint);
+      target = target.filter(isPoint);
+      if (source.length < 2 || target.length < 2 || source.length !== target.length) return null;
+      const sc = centroid(source);
+      const tc = centroid(target);
+      let a = 0;
+      let b = 0;
+      let denom = 0;
+      for (let i = 0; i < source.length; i += 1) {
+        const sx = source[i].x - sc.x;
+        const sy = source[i].y - sc.y;
+        const tx = target[i].x - tc.x;
+        const ty = target[i].y - tc.y;
+        a += sx * tx + sy * ty;
+        b += sx * ty - sy * tx;
+        denom += sx * sx + sy * sy;
+      }
+      const scaleFactor = Math.sqrt(a * a + b * b) / Math.max(denom, 0.0001);
+      const angle = Math.atan2(b, a);
+      const cos = Math.cos(angle);
+      const sin = Math.sin(angle);
+      return {
+        scale: scaleFactor,
+        angle,
+        apply(point) {
+          const x = point.x - sc.x;
+          const y = point.y - sc.y;
+          return {
+            x: tc.x + scaleFactor * (cos * x - sin * y),
+            y: tc.y + scaleFactor * (sin * x + cos * y)
+          };
+        }
+      };
+    }
+
+    function sequenceError(source, target) {
+      const fit = fitSimilarity(source, target);
+      if (!fit) return null;
+      const fitted = source.map((p) => fit.apply(p));
+      const error = fitted.reduce((sum, p, i) => sum + dist(p, target[i]), 0) / fitted.length;
+      if (!Number.isFinite(error)) return null;
+      return { fit, error };
+    }
+
+    function bestMatch(trace, target) {
+      const source = resamplePolyline(trace, target.length);
+      const forward = sequenceError(source, target);
+      const reverse = sequenceError(source.slice().reverse(), target);
+      if (!forward) return reverse;
+      if (!reverse) return forward;
+      if (!forward && !reverse) return null;
+      return reverse.error < forward.error ? reverse : forward;
+    }
+
+    function transformPoint(point, fit, targetNorm) {
+      const p = fit.apply(point);
+      return {
+        x: targetNorm.center.x + p.x * targetNorm.radius,
+        y: targetNorm.center.y + p.y * targetNorm.radius
+      };
+    }
+
+    function transformLinkage(linkage, fit, targetNorm) {
+      return {
+        ...linkage,
+        a: transformPoint(linkage.a, fit, targetNorm),
+        d: transformPoint(linkage.d, fit, targetNorm),
+        r1: linkage.r1 * fit.scale * targetNorm.radius,
+        r2: linkage.r2 * fit.scale * targetNorm.radius,
+        r3: linkage.r3 * fit.scale * targetNorm.radius,
+        start: linkage.start + fit.angle
+      };
+    }
+
+    function normalize(points) {
+      const center = centroid(points);
+      const radius = rmsRadius(points, center);
+      return {
+        center,
+        radius,
+        points: points.map((p) => ({ x: (p.x - center.x) / radius, y: (p.y - center.y) / radius }))
+      };
+    }
+
+    function randomLinkage(span) {
+      const ground = rand(1.3, 4.0);
+      const angle = rand(-0.75, 0.75);
+      const c = Math.cos(angle);
+      const s = Math.sin(angle);
+      const rotate = (p) => ({ x: c * p.x - s * p.y, y: s * p.x + c * p.y });
+      return {
+        a: rotate({ x: -ground / 2, y: rand(-0.45, 0.45) }),
+        d: rotate({ x: ground / 2, y: rand(-0.35, 0.35) }),
+        r1: rand(0.25, 1.15),
+        r2: rand(0.9, 3.4),
+        r3: rand(0.7, 3.2),
+        extension: rand(1.05, 1.85),
+        start: rand(0, TAU),
+        span,
+        branch: Math.random() > 0.5 ? 1 : -1
+      };
+    }
+
+    function mm(px) {
+      return Math.round((px / GRID) * Number(scale.value));
+    }
+
+    function candidateBox(candidate) {
+      const trace = traceLinkage(candidate.linkage, 80);
+      const points = [];
+      if (trace) trace.poses.forEach((pose) => points.push(pose.a, pose.b, pose.c, pose.d, pose.p));
+      if (state.target.length) points.push(...state.target);
+      return points.length ? boundingBox(points) : null;
+    }
+
+    function candidateSize(candidate) {
+      const box = candidateBox(candidate);
+      return box ? Math.max(box.maxX - box.minX, box.maxY - box.minY) : 0;
+    }
+
+    function centerView(candidate) {
+      const box = candidateBox(candidate);
+      if (!box) return;
+      const cx = (box.minX + box.maxX) / 2;
+      const cz = (box.minY + box.maxY) / 2;
+      state.designCenter.x = cx;
+      state.designCenter.y = cz;
+      const size = Math.max(box.maxX - box.minX, box.maxY - box.minY, 200);
+      const dist = size * 1.6;
+      // 카메라를 중심으로 이동시키되 기존 각도 유지
+      const offset = camera.position.clone().sub(controls.target);
+      controls.target.set(cx, DESIGN_PLANE_Y, cz);
+      offset.setLength(Math.max(dist, controls.minDistance));
+      camera.position.copy(controls.target).add(offset);
+      controls.update();
+    }
+
+    function fallbackCandidate(target, span) {
+      const box = boundingBox(target);
+      const center = centroid(target);
+      const size = Math.max(150, box.maxX - box.minX, box.maxY - box.minY);
+      const linkage = {
+        a: { x: center.x - size * 0.32, y: center.y + size * 0.24 },
+        d: { x: center.x + size * 0.32, y: center.y + size * 0.20 },
+        r1: size * 0.18,
+        r2: size * 0.72,
+        r3: size * 0.72,
+        extension: 1.25,
+        start: -Math.PI * 0.2,
+        span,
+        branch: 1
+      };
+      const trace = traceLinkage(linkage, 80);
+      if (!trace) return null;
+      const sampled = resamplePolyline(trace.points, target.length);
+      const score = sampled.reduce((sum, p, i) => sum + dist(p, target[i]), 0) / sampled.length;
+      const candidate = { id: 1, linkage, trace: trace.points, score, size: 0, fallback: true };
+      candidate.size = candidateSize(candidate);
+      return candidate;
+    }
+
+    function synthesize() {
+      syncMotionOptions();
+      if (state.target.length < 8) {
+        statusText.textContent = "먼저 목표 궤적을 조금 더 길게 그려주세요.";
+        return;
+      }
+
+      const target = resamplePolyline(state.target, 56);
+      const targetNorm = normalize(target);
+      const span = currentInputSpan();
+      const attempts = actuator.value === "servo" ? DEFAULT_ATTEMPTS + 1400 : DEFAULT_ATTEMPTS;
+      const found = [];
+      const started = performance.now();
+      statusText.textContent = "후보를 탐색하는 중입니다.";
+
+      for (let i = 0; i < attempts; i += 1) {
+        try {
+          const raw = randomLinkage(span);
+          const trace = traceLinkage(raw, 72);
+          if (!trace || trace.points.length < 2) continue;
+          const match = bestMatch(trace.points, targetNorm.points);
+          if (!match || !Number.isFinite(match.error) || match.fit.scale < 0.04 || match.fit.scale > 18) continue;
+
+          const linkage = transformLinkage(raw, match.fit, targetNorm);
+          const finalTrace = traceLinkage(linkage, 72);
+          if (!finalTrace || finalTrace.points.length < 2) continue;
+          const sampled = resamplePolyline(finalTrace.points, target.length);
+          if (sampled.length !== target.length) continue;
+          const score = sampled.reduce((sum, p, index) => sum + dist(p, target[index]), 0) / sampled.length;
+          if (!Number.isFinite(score)) continue;
+          const lengths = [linkage.r1, linkage.r2, linkage.r3, dist(linkage.a, linkage.d), linkage.r2 * linkage.extension];
+          if (lengths.some((value) => !Number.isFinite(value))) continue;
+          if (Math.min(...lengths.map(mm)) < 10 || Math.max(...lengths.map(mm)) > 420) continue;
+          found.push({ id: 0, linkage, trace: finalTrace.points, score, size: 0 });
+        } catch (error) {
+          continue;
+        }
+      }
+
+      found.sort((a, b) => a.score - b.score);
+      const unique = [];
+      for (const candidate of found) {
+        if (unique.some((item) => Math.abs(item.score - candidate.score) < 1.5)) continue;
+        candidate.id = unique.length + 1;
+        candidate.size = candidateSize(candidate);
+        unique.push(candidate);
+        if (unique.length >= 8) break;
+      }
+
+      if (!unique.length) {
+        let fallback = fallbackCandidate(target, span);
+        for (let i = 0; !fallback && i < 120; i += 1) {
+          try {
+            const raw = randomLinkage(span);
+            const c = centroid(target);
+            const r = rmsRadius(target, c);
+            const linkage = {
+              ...raw,
+              a: { x: c.x - r * 0.7, y: c.y + r * 0.4 },
+              d: { x: c.x + r * 0.7, y: c.y + r * 0.35 },
+              r1: r * 0.35,
+              r2: r * 0.7,
+              r3: r * 0.65,
+              extension: 1.3
+            };
+            const test = traceLinkage(linkage, 72);
+            if (!test || test.points.length < 2) continue;
+            const sampled = resamplePolyline(test.points, target.length);
+            if (sampled.length !== target.length) continue;
+            const score = sampled.reduce((sum, p, index) => sum + dist(p, target[index]), 0) / sampled.length;
+            if (!Number.isFinite(score)) continue;
+            fallback = { id: 1, linkage, trace: test.points, score, size: 0, fallback: true };
+            fallback.size = candidateSize(fallback);
+          } catch (error) {
+            continue;
+          }
+        }
+        if (fallback) unique.push(fallback);
+      }
+
+      state.candidates = unique;
+      state.selected = unique[0] || null;
+      state.time = 0;
+      if (state.selected) centerView(state.selected);
+      renderCandidates();
+      updateReport();
+      draw();
+      const elapsed = Math.round(performance.now() - started);
+      statusText.textContent = unique.length
+        ? `${unique.length}개 후보를 찾았습니다. 탐색 시간 ${elapsed}ms${unique[0].fallback ? " · 기본 후보 표시" : ""}`
+        : "후보를 찾지 못했습니다. 더 단순한 궤적으로 다시 시도하세요.";
+    }
+
+    function actuatorText() {
+      if (actuator.value === "dc") {
+        return Number(motionRange.value) === 360 ? "DC 기어모터에 적합" : "DC 모터는 각도 제한 장치가 필요";
+      }
+      return "서보모터 왕복운동에 적합";
+    }
+
+    function updateMetrics() {
+      scoreMetric.textContent = state.selected ? `${mm(state.selected.score)}mm` : "-";
+      sizeMetric.textContent = state.selected ? `${mm(state.selected.size)}mm` : "-";
+    }
+
+    function renderCandidates() {
+      candidateList.innerHTML = "";
+      if (!state.candidates.length) {
+        candidateList.innerHTML = '<p class="status">목표 궤적을 그린 뒤 후보를 생성하세요.</p>';
+        updateMetrics();
+        return;
+      }
+
+      state.candidates.forEach((candidate) => {
+        const l = candidate.linkage;
+        const button = document.createElement("button");
+        button.type = "button";
+        button.className = `candidate${candidate === state.selected ? " active" : ""}`;
+        button.innerHTML = `
+          <div class="candidate-head">
+            <span>후보 ${candidate.id}${candidate.fallback ? " · 기본" : ""}</span>
+            <span class="badge">오차 ${mm(candidate.score)}mm</span>
+          </div>
+          <small>입력 ${mm(l.r1)}mm · 커플러 끝단 ${mm(l.r2 * l.extension)}mm · 출력 ${mm(l.r3)}mm · 고정축 ${mm(dist(l.a, l.d))}mm</small>
+          <small>${actuatorText()} · 최대 크기 약 ${mm(candidate.size)}mm</small>
+        `;
+        button.addEventListener("click", () => {
+          state.selected = candidate;
+          centerView(candidate);
+          renderCandidates();
+          updateReport();
+          draw();
+        });
+        candidateList.append(button);
+      });
+      updateMetrics();
+    }
+
+    function updateReport() {
+      updateMetrics();
+      updateDrawingPanel();
+      if (!state.selected) {
+        report.textContent = "궤적을 그리고 후보를 생성하면 설계 기록 초안이 여기에 표시됩니다.";
+        return;
+      }
+      const l = state.selected.linkage;
+      report.textContent = [
+        `선택한 설계: 후보 ${state.selected.id}`,
+        `목표 궤적 평균 오차: 약 ${mm(state.selected.score)}mm`,
+        `구동 판단: ${actuatorText()}`,
+        `애니메이션 구동 속도: ${rpm.value}RPM`,
+        "",
+        "링크 치수",
+        `- 고정축 간 거리: ${mm(dist(l.a, l.d))}mm`,
+        `- 입력 링크 A-B: ${mm(l.r1)}mm`,
+        `- 커플러 링크 B-P: ${mm(l.r2 * l.extension)}mm`,
+        `- 출력 링크 C-D: ${mm(l.r3)}mm`,
+        "- 추적점 P 위치: 커플러 연장 링크의 끝단",
+        "",
+        "포트폴리오 메모",
+        "목표 궤적을 커플러 연장 링크의 끝단 P가 따라가도록 근사했다. 실제 제작에서는 축 흔들림, 마찰, 재료 휘어짐 때문에 오차가 생길 수 있다."
+      ].join("\n");
+    }
+
+    function updateDrawingPanel() {
+      if (!state.selected) {
+        drawingPanel.textContent = "후보를 선택하면 부재별 길이와 간단 도면이 표시됩니다.";
+        return;
+      }
+
+      const l = state.selected.linkage;
+      const pose = solvePose(l, l.start + l.span * 0.25) || solvePose(l, l.start);
+      if (!pose) {
+        drawingPanel.textContent = "도면을 생성할 수 없습니다. 다른 후보를 선택하세요.";
+        return;
+      }
+
+      const points = [pose.a, pose.b, pose.c, pose.d, pose.p];
+      const box = boundingBox(points);
+      const pad = 26;
+      const width = Math.max(1, box.maxX - box.minX);
+      const height = Math.max(1, box.maxY - box.minY);
+      const fit = Math.min((260 - pad * 2) / width, (190 - pad * 2) / height);
+      const map = (p) => ({
+        x: pad + (p.x - box.minX) * fit,
+        y: pad + (p.y - box.minY) * fit
+      });
+      const a = map(pose.a);
+      const b = map(pose.b);
+      const c = map(pose.c);
+      const d = map(pose.d);
+      const p = map(pose.p);
+      const labels = [
+        [`<span style="display:inline-block;width:10px;height:10px;background:#4b5563;border-radius:2px;margin-right:6px;vertical-align:middle"></span>지지대 A-D (0층)`, dist(l.a, l.d)],
+        [`<span style="display:inline-block;width:10px;height:10px;background:#0f8b8d;border-radius:2px;margin-right:6px;vertical-align:middle"></span>입력 크랭크 A-B (1층)`, l.r1],
+        [`<span style="display:inline-block;width:10px;height:10px;background:#c73a0a;border-radius:2px;margin-right:6px;vertical-align:middle"></span>커플러 바 B-P (2층, C는 바 위 핀)`, l.r2 * l.extension],
+        [`<span style="display:inline-block;width:10px;height:10px;background:#15803d;border-radius:2px;margin-right:6px;vertical-align:middle"></span>출력 로커 C-D (1층)`, l.r3],
+        ["커플러 위 B-C 거리", l.r2]
+      ];
+
+      // 적층 측면도 (왼쪽이 A쪽, 오른쪽이 D쪽)
+      const sideH = 90;
+      const sideW = 260;
+      const layerY = (layer) => sideH - 14 - layer * 22; // 위로 갈수록 층 증가
+      const pinW = 4;
+      const sidePad = 26;
+      const leftX = sidePad;
+      const midX = sideW / 2;
+      const rightX = sideW - sidePad;
+
+      drawingPanel.innerHTML = `
+        <svg viewBox="0 0 260 190" width="100%" height="190" role="img" aria-label="선택 후보 평면 도면">
+          <line x1="${a.x}" y1="${a.y}" x2="${d.x}" y2="${d.y}" stroke="#4b5563" stroke-width="4" stroke-linecap="round"></line>
+          <line x1="${a.x}" y1="${a.y}" x2="${b.x}" y2="${b.y}" stroke="#0f8b8d" stroke-width="8" stroke-linecap="round"></line>
+          <line x1="${b.x}" y1="${b.y}" x2="${p.x}" y2="${p.y}" stroke="#c73a0a" stroke-width="8" stroke-linecap="round"></line>
+          <line x1="${c.x}" y1="${c.y}" x2="${d.x}" y2="${d.y}" stroke="#15803d" stroke-width="8" stroke-linecap="round"></line>
+          <circle cx="${a.x}" cy="${a.y}" r="5" fill="#111827"></circle>
+          <circle cx="${b.x}" cy="${b.y}" r="5" fill="#0f8b8d"></circle>
+          <circle cx="${c.x}" cy="${c.y}" r="5" fill="#15803d"></circle>
+          <circle cx="${d.x}" cy="${d.y}" r="5" fill="#111827"></circle>
+          <circle cx="${p.x}" cy="${p.y}" r="7" fill="#ffffff" stroke="#2563eb" stroke-width="3"></circle>
+          <text x="${a.x + 7}" y="${a.y - 7}" font-size="11" fill="#111827">A</text>
+          <text x="${b.x + 7}" y="${b.y - 7}" font-size="11" fill="#111827">B</text>
+          <text x="${c.x + 7}" y="${c.y - 7}" font-size="11" fill="#111827">C</text>
+          <text x="${d.x + 7}" y="${d.y - 7}" font-size="11" fill="#111827">D</text>
+          <text x="${p.x + 7}" y="${p.y - 7}" font-size="11" fill="#111827">P</text>
+        </svg>
+        <div style="margin-top:8px;font-size:11px;color:#667382;">적층 구조 (측면도)</div>
+        <svg viewBox="0 0 ${sideW} ${sideH}" width="100%" height="${sideH}" role="img" aria-label="적층 측면도">
+          <line x1="0" y1="${layerY(0) + 6}" x2="${sideW}" y2="${layerY(0) + 6}" stroke="#e5ebf1" stroke-width="1"/>
+          <rect x="${leftX - 6}" y="${layerY(0) - 4}" width="${rightX - leftX + 12}" height="8" fill="#4b5563" rx="2"/>
+          <text x="${rightX + 6}" y="${layerY(0) + 4}" font-size="10" fill="#4b5563">0층 지지대</text>
+          <rect x="${leftX - 6}" y="${layerY(1) - 4}" width="${midX - leftX + 6}" height="8" fill="#0f8b8d" rx="2"/>
+          <rect x="${midX - 6}" y="${layerY(1) - 4}" width="${rightX - midX + 12}" height="8" fill="#15803d" rx="2"/>
+          <text x="${rightX + 6}" y="${layerY(1) + 4}" font-size="10" fill="#15803d">1층 크랭크·로커</text>
+          <rect x="${leftX - 6 + 28}" y="${layerY(2) - 4}" width="${rightX - leftX - 16}" height="8" fill="#c73a0a" rx="2"/>
+          <text x="${rightX + 6}" y="${layerY(2) + 4}" font-size="10" fill="#c73a0a">2층 커플러</text>
+          <rect x="${leftX - pinW / 2}" y="${layerY(1) - 4}" width="${pinW}" height="${layerY(0) - layerY(1) + 4}" fill="#6b7280"/>
+          <rect x="${rightX - pinW / 2}" y="${layerY(1) - 4}" width="${pinW}" height="${layerY(0) - layerY(1) + 4}" fill="#6b7280"/>
+          <rect x="${leftX - pinW / 2 + 28}" y="${layerY(2) - 4}" width="${pinW}" height="${layerY(1) - layerY(2) + 4}" fill="#6b7280"/>
+          <rect x="${rightX - pinW / 2 - 16}" y="${layerY(2) - 4}" width="${pinW}" height="${layerY(1) - layerY(2) + 4}" fill="#6b7280"/>
+          <text x="${leftX - 4}" y="${sideH - 1}" font-size="10" fill="#111827">A</text>
+          <text x="${rightX - 4}" y="${sideH - 1}" font-size="10" fill="#111827">D</text>
+        </svg>
+        <div class="status">
+          ${labels.map(([name, value]) => `${name}: ${mm(value)}mm`).join("<br>")}
+        </div>
+        <div class="status" style="margin-top:8px;padding:8px;background:#f5f7fa;border-radius:6px;font-size:11px;">
+          <strong>핀·스페이서 안내</strong><br>
+          핀 A·D: 지지대(0층) ↔ 크랭크/로커(1층) — 짧은 핀<br>
+          핀 B·C: 크랭크/로커(1층) ↔ 커플러(2층) — 짧은 핀<br>
+          ※ 크랭크와 로커가 같은 층이므로 회전 시 두 부재가 만나지 않는지 평면도에서 확인하세요.
+        </div>
+      `;
+    }
+
+    function saveSelectedCandidate() {
+      if (!state.selected) {
+        statusText.textContent = "먼저 후보를 생성한 뒤 보관하세요.";
+        return;
+      }
+      const stored = JSON.parse(JSON.stringify(state.selected));
+      stored.savedAt = new Date().toLocaleString("ko-KR");
+      const slot = Number(saveSlot.value);
+      while (state.saved.length < 3) {
+        state.saved.push(null);
+      }
+      state.saved[slot] = stored;
+      localStorage.setItem("fourbarSavedCandidates", JSON.stringify(state.saved));
+      renderSaved();
+      statusText.textContent = `후보 ${state.selected.id}를 보관 ${slot + 1}에 저장했습니다.`;
+    }
+
+    function renderSaved() {
+      savedList.innerHTML = "";
+      while (state.saved.length < 3) {
+        state.saved.push(null);
+      }
+
+      state.saved.slice(0, 3).forEach((candidate, index) => {
+        const item = document.createElement("div");
+        item.className = `candidate${candidate && state.selected && candidate.savedAt === state.selected.savedAt ? " active" : ""}`;
+
+        if (!candidate) {
+          item.innerHTML = `
+            <div class="candidate-head">
+              <span>보관 ${index + 1}</span>
+              <span class="badge">비어 있음</span>
+            </div>
+            <small>후보를 선택한 뒤 이 슬롯에 저장할 수 있습니다.</small>
+          `;
+          savedList.append(item);
+          return;
+        }
+
+        item.innerHTML = `
+          <div class="candidate-head">
+            <span>보관 ${index + 1}</span>
+            <span class="badge">오차 ${mm(candidate.score)}mm</span>
+          </div>
+          <small>${candidate.savedAt}</small>
+          <small>불러오기로 다시 확인하거나 삭제할 수 있습니다.</small>
+          <div class="saved-actions">
+            <button class="button" type="button" data-load="${index}">불러오기</button>
+            <button class="icon-button" type="button" data-delete="${index}" aria-label="보관 ${index + 1} 삭제">×</button>
+          </div>
+        `;
+
+        item.querySelector("[data-load]").addEventListener("click", () => {
+          loadSavedCandidate(index);
+        });
+
+        item.querySelector("[data-delete]").addEventListener("click", () => {
+          deleteSavedCandidate(index);
+        });
+
+        savedList.append(item);
+      });
+    }
+
+    function loadSavedCandidate(index) {
+      const candidate = state.saved[index];
+      if (!candidate) return;
+      const restored = JSON.parse(JSON.stringify(candidate));
+      state.selected = restored;
+      state.candidates = [restored];
+      centerView(restored);
+      renderCandidates();
+      updateReport();
+      draw();
+      statusText.textContent = `보관 ${index + 1} 후보를 불러왔습니다.`;
+    }
+
+    function deleteSavedCandidate(index) {
+      while (state.saved.length < 3) {
+        state.saved.push(null);
+      }
+      state.saved[index] = null;
+      localStorage.setItem("fourbarSavedCandidates", JSON.stringify(state.saved));
+      renderSaved();
+      statusText.textContent = `보관 ${index + 1}을 비웠습니다.`;
+    }
+
+    function eraseAt(point) {
+      if (state.target.length < 2) return;
+      const pieces = [];
+      let current = [];
+      state.target.forEach((p, i) => {
+        const near = dist(p, point) < 36
+          || (i > 0 && pointToSegmentDistance(point, state.target[i - 1], p) < 36)
+          || (i < state.target.length - 1 && pointToSegmentDistance(point, p, state.target[i + 1]) < 36);
+        if (near) {
+          if (current.length > 1) pieces.push(current);
+          current = [];
+        } else {
+          current.push(p);
+        }
+      });
+      if (current.length > 1) pieces.push(current);
+      if (!pieces.length) {
+        state.target = [];
+      } else {
+        pieces.sort((a, b) => polylineLength(b) - polylineLength(a));
+        state.target = pieces[0];
+      }
+      state.candidates = [];
+      state.selected = null;
+      renderCandidates();
+      updateReport();
+    }
+
+    function syncMotionOptions() {
+      const full = motionRange.querySelector('option[value="360"]');
+      full.disabled = actuator.value === "servo";
+      if (actuator.value === "servo" && motionRange.value === "360") {
+        motionRange.value = "180";
+      }
+    }
+
+    function setTool(tool) {
+      state.tool = tool;
+      toolButtons.forEach((button) => {
+        const active = button.dataset.tool === tool;
+        button.classList.toggle("active", active);
+        button.setAttribute("aria-pressed", active ? "true" : "false");
+      });
+      canvas.style.cursor = tool === "pan" ? "grab" : tool === "erase" ? "cell" : "crosshair";
+      if (tool === "draw") {
+        hint.textContent = "그리기 도구입니다. 좌클릭 드래그로 목표 궤적을 그리세요. (우클릭: 회전, 휠: 줌)";
+      } else if (tool === "pan") {
+        hint.textContent = "이동 도구입니다. 좌클릭 드래그로 시점 이동, 우클릭 드래그로 회전, 휠로 줌.";
+      } else {
+        hint.textContent = "지우개 도구입니다. 좌클릭 드래그로 궤적 일부를 지웁니다.";
+      }
+      applyToolControls();
+    }
+
+    function loadDemo() {
+      const cx = state.designCenter.x;
+      const cy = state.designCenter.y;
+      const width = 260;
+      const height = 90;
+      state.target = [];
+      for (let i = 0; i < 96; i += 1) {
+        const t = i / 95;
+        state.target.push({
+          x: cx - width / 2 + width * t,
+          y: cy + height * Math.sin(Math.PI * (t - 0.15)) * 0.8
+        });
+      }
+      state.candidates = [];
+      state.selected = null;
+      renderCandidates();
+      updateReport();
+      updateTargetLine();
+      updateMechanism();
+      statusText.textContent = "예시 궤적을 불러왔습니다.";
+      window.setTimeout(synthesize, 80);
+    }
+
+    function updateTargetLine() {
+      if (state.target.length >= 2) {
+        setLinePoints(targetLine, state.target, DESIGN_PLANE_Y + 0.6);
+        targetLine.visible = true;
+      } else {
+        targetLine.visible = false;
+      }
+    }
+
+    function getCurrentPose() {
+      if (!state.selected) return null;
+      const l = { ...state.selected.linkage, span: Math.min(state.selected.linkage.span, currentInputSpan()) };
+      const cycle = state.time % (Number(motionRange.value) >= 360 ? 1 : 2);
+      const t = Number(motionRange.value) >= 360 ? cycle : cycle <= 1 ? cycle : 2 - cycle;
+      const pose = solvePose(l, l.start + l.span * t);
+      return { pose, linkage: l };
+    }
+
+    function updateMechanism() {
+      if (!state.selected) {
+        mechanismGroup.visible = false;
+        basePlate.visible = false;
+        traceLine.visible = false;
+        return;
+      }
+      const cur = getCurrentPose();
+      if (!cur || !cur.pose) {
+        mechanismGroup.visible = false;
+        return;
+      }
+      const { pose, linkage } = cur;
+      mechanismGroup.visible = true;
+      basePlate.visible = state.viewMode === "3d";
+
+      const yGround = LAYER.ground * LAYER_HEIGHT;
+      const yCrank = LAYER.crank * LAYER_HEIGHT;
+      const yRocker = LAYER.rocker * LAYER_HEIGHT;
+      const yCoupler = LAYER.coupler * LAYER_HEIGHT;
+
+      // 베이스 플레이트 중심
+      const bx = (pose.a.x + pose.d.x) / 2;
+      const bz = (pose.a.y + pose.d.y) / 2;
+      const span = Math.max(280, dist(pose.a, pose.d) + 200);
+      basePlate.scale.set(span / 400, 1, span / 400);
+      basePlate.position.set(bx, yGround - BAR_THICKNESS / 2, bz);
+
+      placeBar(mechParts.groundBar, pose.a, pose.d, yGround);
+      placeBar(mechParts.crankBar, pose.a, pose.b, yCrank);
+      placeBar(mechParts.rockerBar, pose.c, pose.d, yRocker);
+      placeBar(mechParts.couplerBar, pose.b, pose.p, yCoupler);
+
+      // 핀: 각 핀의 중심 y는 시작층과 끝층의 평균
+      placePin(mechParts.pinA, pose.a, (yGround + yCrank) / 2);
+      placePin(mechParts.pinD, pose.d, (yGround + yRocker) / 2);
+      placePin(mechParts.pinB, pose.b, (yCrank + yCoupler) / 2);
+      placePin(mechParts.pinC, pose.c, (yRocker + yCoupler) / 2);
+
+      // 조인트 구슬: 해당 핀의 상단에 위치
+      placeJoint(mechParts.jointA, pose.a, yCrank + BAR_THICKNESS / 2);
+      placeJoint(mechParts.jointD, pose.d, yRocker + BAR_THICKNESS / 2);
+      placeJoint(mechParts.jointB, pose.b, yCoupler + BAR_THICKNESS / 2);
+      placeJoint(mechParts.jointC, pose.c, yCoupler + BAR_THICKNESS / 2);
+      placeJoint(mechParts.jointP, pose.p, yCoupler + BAR_THICKNESS / 2);
+
+      // 라벨: 조인트 위쪽
+      labels.A.position.set(pose.a.x + 10, yCrank + 14, pose.a.y - 6);
+      labels.D.position.set(pose.d.x + 10, yRocker + 14, pose.d.y - 6);
+      labels.C.position.set(pose.c.x + 10, yCoupler + 14, pose.c.y - 6);
+      labels.P.position.set(pose.p.x + 10, yCoupler + 14, pose.p.y - 6);
+
+      // 실제 P 궤적
+      const trace = traceLinkage(linkage, 80);
+      if (trace) {
+        setLinePoints(traceLine, trace.points, yCoupler + 0.5);
+        traceLine.visible = true;
+      } else {
+        traceLine.visible = false;
+      }
+    }
+
+    function resizeCanvas() {
+      const parent = canvas.parentElement;
+      const rect = parent.getBoundingClientRect();
+      const w = Math.max(320, Math.round(rect.width));
+      const h = Math.max(320, Math.round(rect.height));
+      state.width = w;
+      state.height = h;
+      renderer.setSize(w, h, false);
+      camera.aspect = w / h;
+      camera.updateProjectionMatrix();
+    }
+
+    function applyViewMode() {
+      const dist = Math.max(camera.position.distanceTo(controls.target), 300);
+      if (state.viewMode === "2d") {
+        // 바로 위에서 내려다보는 시점, 회전 금지
+        camera.position.set(controls.target.x, controls.target.y + dist, controls.target.z + 0.001);
+        controls.enableRotate = false;
+        basePlate.visible = false;
+        gridMinor.visible = true;
+        gridMajor.visible = true;
+        viewModeBtn.textContent = "3D 적층 보기";
+        viewModeBtn.setAttribute("aria-pressed", "false");
+        viewModeBtn.classList.remove("primary");
+      } else {
+        // 기울인 시점, 회전 허용
+        const dir = new THREE.Vector3(0, 0.85, 0.55).normalize().multiplyScalar(dist);
+        camera.position.copy(controls.target).add(dir);
+        controls.enableRotate = true;
+        basePlate.visible = !!state.selected;
+        viewModeBtn.textContent = "2D 평면 보기";
+        viewModeBtn.setAttribute("aria-pressed", "true");
+        viewModeBtn.classList.add("primary");
+      }
+      controls.update();
+    }
+
+    function toggleViewMode() {
+      state.viewMode = state.viewMode === "2d" ? "3d" : "2d";
+      applyViewMode();
+    }
+
+    function animate(now) {
+      if (state.playing) {
+        const previous = state.lastNow || now;
+        const delta = Math.min(0.08, (now - previous) / 1000);
+        state.time += delta * (Number(rpm.value) / 60);
+      }
+      state.lastNow = now;
+      controls.update();
+      updateMechanism();
+      renderer.render(scene, camera);
+      requestAnimationFrame(animate);
+    }
+
+    // 호환용 (기존 코드가 draw()를 호출하는 경로 유지)
+    function draw() {
+      updateTargetLine();
+      updateMechanism();
+    }
+
+    function writeAscii(bytes, text) {
+      for (let i = 0; i < text.length; i += 1) bytes.push(text.charCodeAt(i) & 255);
+    }
+
+    function writeWord(bytes, value) {
+      bytes.push(value & 255, (value >> 8) & 255);
+    }
+
+    function appendBytes(bytes, values) {
+      for (let i = 0; i < values.length; i += 1) bytes.push(values[i]);
+    }
+
+    function colorTable332() {
+      const table = [];
+      for (let i = 0; i < 256; i += 1) {
+        table.push(
+          Math.round((((i >> 5) & 7) * 255) / 7),
+          Math.round((((i >> 2) & 7) * 255) / 7),
+          Math.round(((i & 3) * 255) / 3)
+        );
+      }
+      return table;
+    }
+
+    function quantize(imageData) {
+      const rgba = imageData.data;
+      const out = new Uint8Array(imageData.width * imageData.height);
+      for (let i = 0, p = 0; i < rgba.length; i += 4, p += 1) {
+        out[p] = ((rgba[i] >> 5) << 5) | ((rgba[i + 1] >> 5) << 2) | (rgba[i + 2] >> 6);
+      }
+      return out;
+    }
+
+    function lzwLiteralBlocks(indices) {
+      const data = [];
+      let buffer = 0;
+      let bits = 0;
+      let count = 0;
+      const writeCode = (code) => {
+        buffer |= code << bits;
+        bits += 9;
+        while (bits >= 8) {
+          data.push(buffer & 255);
+          buffer >>= 8;
+          bits -= 8;
+        }
+      };
+      writeCode(256);
+      for (let i = 0; i < indices.length; i += 1) {
+        if (count >= 250) {
+          writeCode(256);
+          count = 0;
+        }
+        writeCode(indices[i]);
+        count += 1;
+      }
+      writeCode(257);
+      if (bits > 0) data.push(buffer & 255);
+      const blocks = [];
+      for (let i = 0; i < data.length; i += 255) {
+        const chunk = data.slice(i, i + 255);
+        blocks.push(chunk.length, ...chunk);
+      }
+      blocks.push(0);
+      return blocks;
+    }
+
+    function encodeGif(frames, width, height, delay) {
+      const bytes = [];
+      writeAscii(bytes, "GIF89a");
+      writeWord(bytes, width);
+      writeWord(bytes, height);
+      bytes.push(0xf7, 0, 0);
+      appendBytes(bytes, colorTable332());
+      writeAscii(bytes, "!\xff\x0bNETSCAPE2.0\x03\x01");
+      writeWord(bytes, 0);
+      bytes.push(0);
+      frames.forEach((frame) => {
+        bytes.push(0x21, 0xf9, 0x04, 0x00);
+        writeWord(bytes, delay);
+        bytes.push(0, 0, 0x2c);
+        writeWord(bytes, 0);
+        writeWord(bytes, 0);
+        writeWord(bytes, width);
+        writeWord(bytes, height);
+        bytes.push(0, 8);
+        appendBytes(bytes, lzwLiteralBlocks(frame));
+      });
+      bytes.push(0x3b);
+      return new Blob([new Uint8Array(bytes)], { type: "image/gif" });
+    }
+
+    function downloadGif() {
+      if (!state.selected) {
+        statusText.textContent = "먼저 후보를 생성한 뒤 GIF를 저장하세요.";
+        return;
+      }
+      statusText.textContent = "GIF를 만드는 중입니다.";
+      setTimeout(() => {
+        const originalTime = state.time;
+        const exportSize = Math.min(420, Math.max(280, Math.round(Math.min(state.width, state.height))));
+        const frameCount = 18;
+        const exportCanvas = document.createElement("canvas");
+        const exportCtx = exportCanvas.getContext("2d", { willReadFrequently: true });
+        exportCanvas.width = exportSize;
+        exportCanvas.height = exportSize;
+        const frames = [];
+        try {
+          for (let i = 0; i < frameCount; i += 1) {
+            state.time = (i / frameCount) * (Number(motionRange.value) >= 360 ? 1 : 2);
+            updateMechanism();
+            renderer.render(scene, camera);
+            exportCtx.drawImage(canvas, 0, 0, canvas.width, canvas.height, 0, 0, exportSize, exportSize);
+            frames.push(quantize(exportCtx.getImageData(0, 0, exportSize, exportSize)));
+          }
+          const url = URL.createObjectURL(encodeGif(frames, exportSize, exportSize, 8));
+          const link = document.createElement("a");
+          link.href = url;
+          link.download = `fourbar-candidate-${state.selected.id}.gif`;
+          link.click();
+          setTimeout(() => URL.revokeObjectURL(url), 1000);
+          statusText.textContent = "GIF를 저장했습니다.";
+        } catch (error) {
+          statusText.textContent = `GIF 저장 실패: ${error.message}`;
+        } finally {
+          state.time = originalTime;
+        }
+      }, 50);
+    }
+
+    // 도구별 마우스 버튼 매핑
+    function applyToolControls() {
+      if (state.tool === "pan") {
+        controls.enabled = true;
+        controls.mouseButtons.LEFT = THREE.MOUSE.PAN;
+      } else {
+        // draw/erase: 좌클릭은 그리기/지우개로 사용. 우클릭 회전, 휠 줌, 중클릭 팬은 유지.
+        controls.mouseButtons.LEFT = null;
+        controls.enabled = true;
+      }
+    }
+
+    canvas.addEventListener("pointerdown", (event) => {
+      if (event.button !== 0) return; // 좌클릭만
+      const mode = state.tool;
+      if (mode === "pan") return; // OrbitControls가 처리
+      const wp = worldPointFromEvent(event);
+      if (!wp) return;
+      canvas.setPointerCapture(event.pointerId);
+      state.drawing = true;
+      if (mode === "erase") {
+        eraseAt(wp);
+        updateTargetLine();
+        return;
+      }
+      state.target = [wp];
+      state.candidates = [];
+      state.selected = null;
+      renderCandidates();
+      updateReport();
+      updateTargetLine();
+      updateMechanism();
+    });
+
+    canvas.addEventListener("pointermove", (event) => {
+      if (!state.drawing) return;
+      const wp = worldPointFromEvent(event);
+      if (!wp) return;
+      if (state.tool === "erase") {
+        eraseAt(wp);
+        updateTargetLine();
+        return;
+      }
+      const last = state.target[state.target.length - 1];
+      if (!last || dist(wp, last) > 3) {
+        state.target.push(wp);
+        updateTargetLine();
+      }
+    });
+
+    canvas.addEventListener("pointerup", (event) => {
+      if (!state.drawing) return;
+      if (canvas.hasPointerCapture(event.pointerId)) canvas.releasePointerCapture(event.pointerId);
+      state.drawing = false;
+      if (state.tool === "draw" && state.target.length >= 8) {
+        state.target = resamplePolyline(state.target, Math.min(160, Math.max(32, state.target.length)));
+        statusText.textContent = `목표 궤적 ${state.target.length}점을 저장했습니다.`;
+        hint.textContent = "목표 궤적을 저장했습니다. 4절 링크 찾기 버튼을 눌러 후보를 생성하세요.";
+      }
+      updateTargetLine();
+    });
+
+    toolButtons.forEach((button) => {
+      button.addEventListener("click", () => setTool(button.dataset.tool));
+    });
+
+    actuator.addEventListener("change", () => {
+      syncMotionOptions();
+      state.candidates = [];
+      state.selected = null;
+      renderCandidates();
+      updateReport();
+      draw();
+      statusText.textContent = "부품 조건이 바뀌었습니다. 궤적을 그린 뒤 4절 링크 찾기를 누르세요.";
+    });
+
+    motionRange.addEventListener("change", () => {
+      syncMotionOptions();
+      state.candidates = [];
+      state.selected = null;
+      renderCandidates();
+      updateReport();
+      draw();
+      statusText.textContent = "입력 운동 범위가 바뀌었습니다. 4절 링크 찾기를 눌러 다시 탐색하세요.";
+    });
+
+    scale.addEventListener("input", () => {
+      scaleValue.textContent = scale.value;
+      renderCandidates();
+      updateReport();
+    });
+
+    rpm.addEventListener("input", () => {
+      rpmValue.textContent = rpm.value;
+      updateReport();
+    });
+
+    demoBtn.addEventListener("click", loadDemo);
+    solveBtn.addEventListener("click", synthesize);
+    playBtn.addEventListener("click", () => {
+      state.playing = !state.playing;
+      playBtn.textContent = state.playing ? "일시정지" : "재생";
+    });
+    downloadGifBtn.addEventListener("click", downloadGif);
+    viewModeBtn.addEventListener("click", toggleViewMode);
+    clearBtn.addEventListener("click", () => {
+      state.target = [];
+      state.candidates = [];
+      state.selected = null;
+      state.time = 0;
+      renderCandidates();
+      updateReport();
+      updateTargetLine();
+      updateMechanism();
+      statusText.textContent = "초기화했습니다.";
+    });
+    saveCandidateBtn.addEventListener("click", saveSelectedCandidate);
+    copyReportBtn.addEventListener("click", async () => {
+      try {
+        await navigator.clipboard.writeText(report.textContent);
+        statusText.textContent = "기록을 복사했습니다.";
+      } catch (error) {
+        statusText.textContent = "브라우저 권한 때문에 자동 복사가 막혔습니다.";
+      }
+    });
+    window.addEventListener("resize", resizeCanvas);
+
+    scaleValue.textContent = scale.value;
+    rpmValue.textContent = rpm.value;
+    syncMotionOptions();
+    setTool("draw");
+    try {
+      state.saved = JSON.parse(localStorage.getItem("fourbarSavedCandidates") || "[]").slice(0, 3);
+      while (state.saved.length < 3) {
+        state.saved.push(null);
+      }
+    } catch (error) {
+      state.saved = [null, null, null];
+    }
+    renderCandidates();
+    renderSaved();
+    resizeCanvas();
+    applyViewMode();
+    requestAnimationFrame(animate);
+  </script>
+</body>
+</html>
