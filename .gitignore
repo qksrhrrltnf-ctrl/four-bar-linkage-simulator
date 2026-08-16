@@ -1,0 +1,20 @@
+# 로컬 개발 환경 설정 (사용자별 경로가 포함되므로 공유하지 않음)
+.claude/
+.vscode/
+.idea/
+
+# OS 생성 파일
+Thumbs.db
+desktop.ini
+.DS_Store
+
+# 클라우드 동기화 임시 파일
+.tmp.drivedownload/
+.tmp.driveupload/
+*.gdoc
+*.gsheet
+
+# 작업 중 임시 파일
+*.tmp
+*.bak
+*~
